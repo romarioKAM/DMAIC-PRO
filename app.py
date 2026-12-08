@@ -1,19 +1,19 @@
-import base64
 from html import escape
 from conexion import Supabase, APIError, ROLES
 from io import StringIO
 from informe_pdf import snapshot, crear_pdf, fecha_peru
+from visual import inject_css, show_banner, stage_panel
 
 import numpy as np
 import pandas as pd
 import streamlit as st
 
-from estadistica import resumen, pareto, histograma, gauss, control, dispersion, numeric
+from estadistica import resumen, pareto, histograma, gauss, control, numeric
 
 st.set_page_config(page_title='DMAIC PRO', page_icon='🧪', layout='wide')
 
 STAGES = ['Definir', 'Medir', 'Analizar', 'Mejorar', 'Controlar']
-GRAPHS = ['Pareto', 'Histograma', 'Campana de Gauss', 'Carta de control I', 'Dispersión']
+GRAPHS = ['Pareto', 'Histograma', 'Campana de Gauss', 'Carta de control I']
 CASES = {
     'Envasado de aceite (caso académico)': (990.0, 1010.0, 1000.0, 'mL'),
     'Control dimensional de piezas': (49.5, 50.5, 50.0, 'mm'),
@@ -26,38 +26,6 @@ ROLE_PERMISSIONS = {
     'Técnico': {'ver', 'editar', 'controlar'},
     'Visitante': {'ver'},
 }
-def make_banner_svg(title='DMAIC PRO', subtitle='Control estadístico con acceso por roles'):
-    svg = f"""
-    <svg xmlns='http://www.w3.org/2000/svg' width='1200' height='280' viewBox='0 0 1200 280'>
-      <defs>
-        <linearGradient id='bg' x1='0' y1='0' x2='1' y2='1'>
-          <stop offset='0%' stop-color='#0f172a'/>
-          <stop offset='50%' stop-color='#0c4a6e'/>
-          <stop offset='100%' stop-color='#0f766e'/>
-        </linearGradient>
-      </defs>
-      <rect width='1200' height='280' rx='28' fill='url(#bg)'/>
-      <circle cx='1005' cy='65' r='45' fill='#ffffff22'/>
-      <circle cx='1090' cy='120' r='28' fill='#ffffff1c'/>
-      <circle cx='930' cy='155' r='22' fill='#ffffff24'/>
-      <g fill='#ffffff18'>
-        <rect x='760' y='50' width='300' height='165' rx='18'/>
-        <rect x='790' y='90' width='42' height='95' rx='8'/>
-        <rect x='855' y='68' width='42' height='117' rx='8'/>
-        <rect x='920' y='112' width='42' height='73' rx='8'/>
-        <rect x='985' y='83' width='42' height='102' rx='8'/>
-      </g>
-      <g>
-        <text x='75' y='95' font-size='54' font-family='Arial, Helvetica, sans-serif' fill='white' font-weight='700'>{title}</text>
-        <text x='75' y='138' font-size='23' font-family='Arial, Helvetica, sans-serif' fill='#dbeafe'>{subtitle}</text>
-        <text x='75' y='182' font-size='19' font-family='Arial, Helvetica, sans-serif' fill='#cbd5e1'>Software estadístico DMAIC · Gráficos interactivos · Login por roles</text>
-        <text x='75' y='220' font-size='18' font-family='Arial, Helvetica, sans-serif' fill='#a7f3d0'>Administrador · Supervisor · Técnico · Visitante</text>
-      </g>
-    </svg>
-    """
-    return base64.b64encode(svg.encode('utf-8')).decode('utf-8')
-
-
 def demo(case):
     li, ls, target, _ = CASES[case]
     rng = np.random.default_rng(42)
@@ -70,29 +38,22 @@ def demo(case):
     return (
         pd.DataFrame({'Medición': x}),
         pd.DataFrame({'Defecto': names, 'Frecuencia': [42, 31, 24, 15, 8]}),
-        pd.DataFrame(
-            {
-                'X': np.arange(20, 80, 5),
-                'Y': np.round(target + (np.arange(20, 80, 5) - 47.5) * (ls - li) / 60 + rng.normal(0, (ls - li) / 12, 12), 3),
-            }
-        ),
     )
 
 
 def reset_case(case):
-    x, d, p = demo(case)
+    x, d = demo(case)
     li, ls, t, u = CASES[case]
     st.session_state.update(
         case=case,
         med=x,
         defects=d,
-        pairs=p,
         li=li,
         ls=ls,
         target=t,
         unit=u,
         total=2000,
-        source_note='Ejemplo simulado. Para aceite, las mediciones se reconstruyen con marcas de clase y orden ficticio; los pares X/Y son un ejemplo independiente.',
+        source_note='Ejemplo simulado. Para aceite, las mediciones se reconstruyen con marcas de clase y orden ficticio.',
         revision=st.session_state.get('revision', 0) + 1,
     )
 
@@ -112,6 +73,8 @@ def ensure_state():
         st.session_state.goal = 'Reducir la variabilidad'
     if 'selected' not in st.session_state:
         st.session_state.selected = GRAPHS.copy()
+    else:
+        st.session_state.selected = [g for g in st.session_state.selected if g in GRAPHS]
     if 'actions' not in st.session_state:
         st.session_state.actions = []
     if 'follow' not in st.session_state:
@@ -146,49 +109,6 @@ def fmt(v):
     return 'No definido' if v is None or (isinstance(v, float) and (np.isnan(v) or np.isinf(v))) else f'{v:.2f}'
 
 
-def show_banner(title, subtitle):
-    encoded = make_banner_svg(title, subtitle)
-    st.markdown(
-        f"""
-        <div style='margin-bottom:1rem;'>
-            <img src='data:image/svg+xml;base64,{encoded}' style='width:100%; border-radius:22px;' />
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
-def inject_css():
-    st.markdown(
-        """
-        <style>
-        .main > div {padding-top: 1.2rem;}
-        .stButton>button {border-radius: 12px; font-weight: 600;}
-        .hero-card, .info-card, .mini-card, .login-card {
-            border-radius: 20px;
-            padding: 1rem 1.2rem;
-            background: linear-gradient(180deg, #ffffff, #f8fafc);
-            border: 1px solid rgba(15, 23, 42, .08);
-            box-shadow: 0 10px 25px rgba(15, 23, 42, .06);
-        }
-        .mini-card h4, .info-card h4, .login-card h4 {margin: 0 0 .35rem 0;}
-        .muted {color:#475569; font-size:0.95rem;}
-        .tag {
-            display:inline-block; padding:.35rem .65rem; margin:.15rem;
-            background:#e0f2fe; color:#075985; border-radius:999px; font-size:.85rem; font-weight:600;
-        }
-        .role-badge {
-            display:inline-block; padding:.35rem .7rem; border-radius:999px; background:#dcfce7; color:#166534; font-weight:700;
-        }
-        .warn-note {
-            background:#fff7ed; border-left: 5px solid #f97316; padding:.9rem 1rem; border-radius:10px; color:#7c2d12;
-        }
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
-
-
 def login_view():
     show_banner('DMAIC PRO', 'Plataforma estadística DMAIC con acceso por roles')
     c1, c2 = st.columns([1.2, 0.95], gap='large')
@@ -196,7 +116,7 @@ def login_view():
         st.markdown("""
         <div class='hero-card'>
             <h2>Bienvenido al sistema</h2>
-            <p class='muted'>Analiza datos, genera gráficos y organiza tu proyecto DMAIC con una interfaz más profesional para tu presentación final.</p>
+            <p class='muted'>Analiza datos, genera gráficos y organiza tu proyecto DMAIC con una interfaz diseñada para el control de calidad industrial.</p>
             <div>
                 <span class='tag'>📊 Pareto</span>
                 <span class='tag'>📈 Histograma</span>
@@ -206,11 +126,12 @@ def login_view():
             </div>
         </div>
         """, unsafe_allow_html=True)
-        col_a, col_b, col_c = st.columns(3)
+        col_a, col_b, col_c, col_d = st.columns(4)
         for col, title, desc in [
             (col_a, 'Administrador', 'Configura usuarios, permisos y el sistema.'),
             (col_b, 'Supervisor', 'Gestiona el análisis y las acciones de mejora.'),
             (col_c, 'Técnico', 'Carga datos y ejecuta análisis operativos.'),
+            (col_d, 'Visitante', 'Consulta resultados y gráficos.'),
         ]:
             with col:
                 st.markdown(f"<div class='mini-card'><h4>{title}</h4><div class='muted'>{desc}</div></div>", unsafe_allow_html=True)
@@ -404,6 +325,7 @@ def app_body():
     if stage == 'Historial':
         render_history(); return
     render_stage_buttons()
+    stage_panel(stage)
 
     if stage == 'Definir':
         st.header('01 / Definir el proyecto')
@@ -432,7 +354,7 @@ def app_body():
         if not st.session_state.li < st.session_state.ls:
             st.error('El límite inferior debe ser menor que el superior.')
 
-        t1, t2, t3 = st.tabs(['Mediciones individuales', 'Frecuencia de defectos', 'Pares X / Y'])
+        t1, t2 = st.tabs(['Mediciones individuales', 'Frecuencia de defectos'])
         with t1:
             f = st.file_uploader('Importar CSV o Excel', type=['csv', 'xlsx'], key='med_file', disabled=not editable)
             if f and editable:
@@ -501,20 +423,6 @@ def app_body():
                     st.session_state.defects = d
                     st.session_state.revision += 1
                     st.rerun()
-        with t3:
-            st.caption('Datos emparejados, por ejemplo velocidad y volumen. Independientes de la tabla de mediciones individuales.')
-            edited = st.data_editor(
-                st.session_state.pairs,
-                key=f'pairs{rev}',
-                num_rows='dynamic',
-                use_container_width=True,
-                disabled=not editable,
-                column_config={k: st.column_config.NumberColumn(k, required=True) for k in ['X', 'Y']},
-            )
-            if editable and st.button('Guardar pares X/Y'):
-                st.session_state.pairs = edited.apply(pd.to_numeric, errors='coerce').replace([np.inf, -np.inf], np.nan).dropna()
-                st.session_state.revision += 1
-                st.rerun()
         if editable:
             st.button('Continuar a Analizar →', type='primary', on_click=navigate, args=('Analizar',))
 
@@ -544,6 +452,9 @@ def app_body():
             st.warning('La suma de defectos no debe superar las unidades inspeccionadas si cada unidad tiene un solo defecto principal.')
 
         st.multiselect('Selecciona los gráficos a mostrar', GRAPHS, key='selected')
+        st.caption('Pareto usa las frecuencias de defectos. Histograma, Gauss y carta I usan las mediciones individuales guardadas en Medir.')
+        if len(st.session_state.selected) < 3:
+            st.info('Para la demostración académica, selecciona al menos tres gráficos.')
         for i, g in enumerate(st.session_state.selected):
             st.subheader(g)
             if g == 'Pareto':
@@ -553,14 +464,6 @@ def app_body():
                     st.dataframe(table, use_container_width=True, hide_index=True)
                 else:
                     st.warning('Registra frecuencias positivas para construir Pareto.')
-            elif g == 'Dispersión':
-                p = st.session_state.pairs
-                if len(p) >= 2:
-                    fig, r = dispersion(p.X.to_numpy(), p.Y.to_numpy())
-                    st.plotly_chart(fig, use_container_width=True, key=f'g{i}')
-                    st.caption('Correlación de Pearson: ' + fmt(r) + '. Correlación no implica causalidad.')
-                else:
-                    st.warning('Ingresa al menos dos pares X/Y.')
             elif valid:
                 if g == 'Histograma':
                     st.plotly_chart(histograma(x, li, ls), use_container_width=True, key=f'g{i}')
@@ -651,7 +554,7 @@ def app_body():
         if can('editar') and valid:
             if st.button('Guardar informe en la nube',type='primary'):
                 try:
-                    datos=snapshot(x,st.session_state.defects,st.session_state.pairs,li,ls,unit,st.session_state.selected,st.session_state.total)
+                    datos=snapshot(x,st.session_state.defects,li,ls,unit,st.session_state.selected,st.session_state.total)
                     api.save_report(st.session_state.tokens['access_token'],case,'\n'.join(lines),datos)
                     st.success('Informe guardado en Supabase.')
                 except APIError as e: show_error(e)
@@ -659,7 +562,7 @@ def app_body():
         if can('mejorar') and valid:
             st.caption('El PDF incluye los gráficos seleccionados en Analizar. Si cambias los datos, vuelve a prepararlo.')
             try:
-                datos=snapshot(x,st.session_state.defects,st.session_state.pairs,li,ls,unit,st.session_state.selected,st.session_state.total)
+                datos=snapshot(x,st.session_state.defects,li,ls,unit,st.session_state.selected,st.session_state.total)
                 import hashlib, json
                 texto='\n'.join(lines)
                 firma=hashlib.sha256(json.dumps([texto,datos],sort_keys=True,ensure_ascii=False).encode()).hexdigest()

@@ -1,0 +1,7 @@
+DMAIC PRO V3.3 | Actualización visual y cuatro gráficos
+
+Subir a la raíz del repositorio de GitHub únicamente app.py, informe_pdf.py y visual.py (nuevo). Confirmar cambios en main. No borrar otros archivos. No cambiar Secrets ni ejecutar SQL. No subir el ZIP ni esta guía.
+
+La nueva aplicación usa los mismos permisos y conexión. Se mantienen los gráficos Pareto, Histograma, Campana de Gauss y Carta de control I. Pareto se actualiza con las frecuencias de defectos; los otros tres con las mediciones individuales guardadas. Se retiran la selección de dispersión y la tabla X/Y de los análisis nuevos. Los PDFs históricos conservan los gráficos originales si se habían guardado los datos. Los análisis nuevos no incluyen X/Y. Las animaciones y las ilustraciones son SVG/CSS locales sin dependencia externa; respetan la preferencia de movimiento reducido. Se mantiene la hora de Perú.
+
+Verificar que Streamlit recargue el código. En Medir, cambiar y guardar mediciones; en Analizar comprobar tres gráficos de mediciones. Cambiar y guardar frecuencias para comprobar Pareto. Guardar en la nube y preparar PDF como supervisor o administrador. El técnico puede guardar informes. No se cambian las políticas de Supabase. Se comprobaron sintaxis, PDF, gráficos y vista HTML/SVG aislada; falta prueba real de Streamlit y Supabase.

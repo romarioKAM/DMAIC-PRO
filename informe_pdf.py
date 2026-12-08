@@ -16,7 +16,7 @@ from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Image, PageBreak, KeepTogether
 from estadistica import resumen, numeric
 
-GRAPHS = ['Pareto','Histograma','Campana de Gauss','Carta de control I','Dispersión']
+GRAPHS = ['Pareto','Histograma','Campana de Gauss','Carta de control I']
 BLUE='#167c9c'; RED='#b6384d'; GREEN='#13806f'; ORANGE='#b86420'
 
 
@@ -43,13 +43,12 @@ def fecha_peru(fecha=None):
     except (ValueError, TypeError, OverflowError):
         return 'Fecha no disponible'
 
-def snapshot(x, defects, pairs, li, ls, unit, selected, total):
+def snapshot(x, defects, li, ls, unit, selected, total):
     d=defects[['Defecto','Frecuencia']].copy()
     d['Frecuencia']=pd.to_numeric(d['Frecuencia'],errors='coerce')
     d=d[d['Defecto'].notna() & np.isfinite(d['Frecuencia']) & (d['Frecuencia']>=0)]
     d['Defecto']=d['Defecto'].astype(str)
-    p=pairs[['X','Y']].apply(pd.to_numeric,errors='coerce').replace([np.inf,-np.inf],np.nan).dropna()
-    data={'version':1,'x':numeric(x).tolist(),'defects':d.to_dict('records'),'pairs':p.to_numpy(dtype=float).tolist(),
+    data={'version':2,'x':numeric(x).tolist(),'defects':d.to_dict('records'),
           'li':float(li),'ls':float(ls),'unit':str(unit),'selected':[g for g in GRAPHS if g in selected], 'total':int(total)}
     # Prevent unexpectedly large API requests. Do not silently sample or truncate.
     if len(json.dumps(data,allow_nan=False).encode('utf-8'))>1_500_000:
