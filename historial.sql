@@ -34,3 +34,8 @@ using ((select public.dmaic_rol_actual()) = 'Administrador'
 drop policy if exists dmaic_guardar on public.dmaic_historial;
 create policy dmaic_guardar on public.dmaic_historial for insert to authenticated
 with check (usuario_id = (select auth.uid()) and (select public.dmaic_rol_actual()) in ('Administrador','Supervisor','Técnico'));
+-- Ejecutar una vez en Supabase antes de publicar V3.1. Conserva informes y usuarios existentes.
+ALTER TABLE public.dmaic_historial ADD COLUMN IF NOT EXISTS datos jsonb;
+GRANT INSERT (datos) ON public.dmaic_historial TO authenticated;
+-- La lectura sigue limitada por las políticas RLS existentes.
+NOTIFY pgrst, 'reload schema';

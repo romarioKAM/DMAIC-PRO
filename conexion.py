@@ -80,11 +80,17 @@ class Supabase:
         meta.update(dmaic_role=role, dmaic_disabled=bool(disabled))
         return self._request('PUT',f'/auth/v1/admin/users/{uid}',privileged=True,body={'app_metadata':meta,'ban_duration':'87600h' if disabled else 'none'})
 
-    def save_report(self, token, process, report):
+    def save_report(self, token, process, report, datos):
         u = self.active_user(token)
         if u['app_metadata']['dmaic_role'] == 'Visitante': raise APIError(403)
-        return self._request('POST','/rest/v1/dmaic_historial',token=token,body={'proceso':process,'informe':report},prefer='return=minimal')
+        return self._request('POST','/rest/v1/dmaic_historial',token=token,body={'proceso':process,'informe':report,'datos':datos},prefer='return=minimal')
 
     def reports(self, token):
         self.active_user(token)
         return self._request('GET','/rest/v1/dmaic_historial',token=token,params={'select':'id,creado,usuario_id,proceso,informe','order':'creado.desc','limit':100})
+
+    def report_data(self, token, uid):
+        self.active_user(token)
+        rows = self._request('GET','/rest/v1/dmaic_historial',token=token,params={'select':'datos','id':'eq.'+str(uid),'limit':1})
+        if not rows: raise APIError(404)
+        return rows[0]['datos']

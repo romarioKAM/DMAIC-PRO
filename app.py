@@ -2,6 +2,7 @@ import base64
 from html import escape
 from conexion import Supabase, APIError, ROLES
 from io import StringIO
+from informe_pdf import snapshot, crear_pdf
 
 import numpy as np
 import pandas as pd
@@ -348,7 +349,18 @@ def render_history():
         st.dataframe(pd.DataFrame(rows)[['creado','proceso','usuario_id']],hide_index=True,use_container_width=True)
         index=st.selectbox('Consultar informe',range(len(rows)),format_func=lambda i:rows[i]['creado']+' · '+rows[i]['proceso'])
         st.text(rows[index]['informe'])
-        if can('mejorar'): st.download_button('Descargar informe guardado',rows[index]['informe'],'informe_DMAIC.txt')
+        if can('mejorar'):
+            row=rows[index]
+            datos=api.report_data(st.session_state.tokens['access_token'],row['id'])
+            if datos is None: st.info('Este informe antiguo solo contiene texto. No se guardaron sus gráficos originales.')
+            if st.button('Preparar PDF del informe guardado'):
+                try:
+                    st.session_state.pdf_history=(row['id'],crear_pdf(row['informe'],datos,row['creado']))
+                except Exception:
+                    st.error('No se pudo generar el PDF de este informe.')
+            pdf=st.session_state.get('pdf_history')
+            if pdf and pdf[0]==row['id']:
+                st.download_button('Descargar informe guardado (PDF)',pdf[1],'informe_DMAIC.pdf','application/pdf')
     except APIError as e:
         st.info('Si aún no configuraste el historial, ejecuta historial.sql en Supabase. Los usuarios funcionan independientemente.')
         show_error(e)
@@ -636,10 +648,27 @@ def app_body():
         if can('editar') and valid:
             if st.button('Guardar informe en la nube',type='primary'):
                 try:
-                    api.save_report(st.session_state.tokens['access_token'],case,'\n'.join(lines))
+                    datos=snapshot(x,st.session_state.defects,st.session_state.pairs,li,ls,unit,st.session_state.selected,st.session_state.total)
+                    api.save_report(st.session_state.tokens['access_token'],case,'\n'.join(lines),datos)
                     st.success('Informe guardado en Supabase.')
                 except APIError as e: show_error(e)
-        if can('mejorar'): st.download_button('Descargar informe de resultados', '\n'.join(lines), 'informe_DMAIC.txt', 'text/plain')
+                except ValueError as e: st.error(str(e))
+        if can('mejorar') and valid:
+            st.caption('El PDF incluye los gráficos seleccionados en Analizar. Si cambias los datos, vuelve a prepararlo.')
+            try:
+                datos=snapshot(x,st.session_state.defects,st.session_state.pairs,li,ls,unit,st.session_state.selected,st.session_state.total)
+                import hashlib, json
+                texto='\n'.join(lines)
+                firma=hashlib.sha256(json.dumps([texto,datos],sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                if st.button('Preparar informe PDF con gráficos'):
+                    try:
+                        st.session_state.pdf_actual=(firma,crear_pdf(texto,datos))
+                    except Exception:
+                        st.error('No se pudo generar el PDF. Verifica los datos y vuelve a intentarlo.')
+                pdf=st.session_state.get('pdf_actual')
+                if pdf and pdf[0]==firma:
+                    st.download_button('Descargar informe PDF',pdf[1],'informe_DMAIC.pdf','application/pdf')
+            except ValueError as e: st.error(str(e))
         st.button('Volver a Definir', on_click=navigate, args=('Definir',))
 
     st.divider()
