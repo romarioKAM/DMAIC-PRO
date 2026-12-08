@@ -52,6 +52,22 @@ CSS = '''<style>
 @keyframes gradient-flow{0%,100%{background-position:0% 45%}50%{background-position:100% 55%}}
 @media(max-width:820px){.dmaic-hero,.dmaic-hero.welcome{grid-template-columns:1fr;padding:1.1rem;gap:.55rem;min-height:0}.dmaic-hero .hero-art{max-height:120px}.dmaic-hero.welcome .hero-art{max-height:180px}.dmaic-stage img{width:65px;height:54px}}
 @media(prefers-reduced-motion:reduce){.dmaic-hero,.dmaic-stage,.welcome-copy,.welcome-features span,[data-testid="stMetric"],[data-testid="stPlotlyChart"],.stButton>button,.stDownloadButton>button,.stFormSubmitButton>button,[data-testid="stSidebar"] [role="radiogroup"] label{animation:none!important;transition:none!important;transform:none!important}}
+
+/* Cohesive navy / teal theme, complementary to native config.toml. */
+[data-testid="stMainBlockContainer"]{padding-top:2.3rem;}
+[data-testid="stMain"]{background:linear-gradient(145deg,var(--background-color,#F1F7FA),#087F700c,var(--background-color,#F1F7FA));}
+
+[data-testid="stSidebar"]{background:linear-gradient(165deg,#102B46,#123F54 75%,#0B4E54);border-right:1px solid #0B4E54;}
+[data-testid="stSidebar"] [role="radiogroup"] label:has(input:checked){background:#53D6B827;box-shadow:inset 3px 0 #53D6B8;}
+[data-testid="stSidebar"] [role="radiogroup"] label:hover{background:#53D6B81b;}
+[data-testid="stSidebar"] .sidebar-brand small{opacity:.88;}
+[data-testid="stMetric"]{background:var(--secondary-background-color,#FFFFFF);border:1px solid #C6E2E1;border-top:3px solid #087F70;box-shadow:0 4px 14px #102B460a;}
+[data-testid="stPlotlyChart"]{background:var(--secondary-background-color,#FFFFFF);border:1px solid #C6E2E1;padding:.25rem;border-radius:14px;}
+.dmaic-stage{background:linear-gradient(100deg,#087F701a,var(--secondary-background-color,#FFFFFF));border-color:#C6E2E1;border-left-color:#087F70;}
+.login-card,.hero-card,.soft-card{background:var(--secondary-background-color,#FFFFFF);border-color:#C6E2E1;box-shadow:0 6px 22px #102B460b;}
+.dmaic-hero{border-color:#2B817F;background-image:linear-gradient(115deg,#102B46,#145B67 55%,#087F70,#102B46);}
+.stButton>button[kind="primary"],.stFormSubmitButton>button[kind="primary"]{background:#087F70;border-color:#087F70;color:#FFFFFF;}
+@media (max-width:820px){[data-testid="stMainBlockContainer"]{padding-top:2rem;}}
 </style>'''
 
 
@@ -100,7 +116,7 @@ def industry_svg():
 
 def sidebar_branding(show_case=False, case_name=''):
     unaj=image_tag('unaj_mecatronica.webp','Ingeniería Mecatrónica UNAJ')
-    st.sidebar.markdown(f'<div class="sidebar-brand">{unaj}<div><b>DMAIC PRO</b><small>Ingeniería Mecatrónica<br>UNAJ · V3.5</small></div></div>',unsafe_allow_html=True)
+    st.sidebar.markdown(f'<div class="sidebar-brand">{unaj}<div><b>DMAIC PRO</b><small>Ingeniería Mecatrónica<br>UNAJ · V3.6</small></div></div>',unsafe_allow_html=True)
 
 
 def show_banner(title, subtitle, case_name='', welcome=False):

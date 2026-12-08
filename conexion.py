@@ -1,5 +1,6 @@
 """Cliente REST de Supabase. Las claves viven exclusivamente en el servidor."""
 import requests
+from uuid import UUID
 
 ROLES = ('Administrador', 'Supervisor', 'Técnico', 'Visitante')
 
@@ -72,13 +73,39 @@ class Supabase:
             'email':email.strip().lower(), 'password':password, 'email_confirm':True,
             'user_metadata':{'nombre':name.strip()}, 'app_metadata':{'dmaic_role':role,'dmaic_disabled':False}})
 
-    def modify_user(self, token, uid, role, disabled):
+    def modify_user(self, token, uid, role, disabled, name=None):
         actor = self._admin(token)
+        uid = str(UUID(str(uid)))
         if uid == actor['id'] or role not in ROLES: raise APIError(403)
         old = self._request('GET',f'/auth/v1/admin/users/{uid}',privileged=True)
         meta = dict(old.get('app_metadata') or {})
         meta.update(dmaic_role=role, dmaic_disabled=bool(disabled))
-        return self._request('PUT',f'/auth/v1/admin/users/{uid}',privileged=True,body={'app_metadata':meta,'ban_duration':'87600h' if disabled else 'none'})
+        body = {'app_metadata':meta,'ban_duration':'87600h' if disabled else 'none'}
+        if name is not None:
+            name = self._valid_name(name)
+            body['user_metadata'] = {**(old.get('user_metadata') or {}), 'nombre':name}
+        return self._request('PUT',f'/auth/v1/admin/users/{uid}',privileged=True,body=body)
+
+    @staticmethod
+    def _valid_name(name):
+        name = str(name).strip()
+        if not 2 <= len(name) <= 100 or any(ord(c)<32 for c in name):
+            raise ValueError('El nombre debe tener entre 2 y 100 caracteres.')
+        return name
+
+    def rename_self(self, token, name):
+        actor = self._admin(token)
+        uid = str(UUID(str(actor['id'])))
+        metadata = dict(actor.get('user_metadata') or {})
+        metadata['nombre'] = self._valid_name(name)
+        return self._request('PUT',f'/auth/v1/admin/users/{uid}',privileged=True,body={'user_metadata':metadata})
+
+    def delete_user(self, token, uid):
+        actor = self._admin(token)
+        uid = str(UUID(str(uid)))
+        if uid == actor['id']: raise APIError(403)
+        # Elimina la cuenta Auth, no las filas del historial DMAIC.
+        return self._request('DELETE',f'/auth/v1/admin/users/{uid}',privileged=True,body={'should_soft_delete':False})
 
     def save_report(self, token, process, report, datos):
         u = self.active_user(token)

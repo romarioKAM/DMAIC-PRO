@@ -181,9 +181,10 @@ def show_error(e):
 
 def render_admin_panel():
     if not can('admin'): return
-    st.header('🔐 Administración de usuarios')
-    st.caption('Los usuarios se guardan en Supabase y pueden ingresar desde cualquier dispositivo.')
+    st.header('Administración de usuarios')
+    st.caption('Gestiona las cuentas centralizadas de DMAIC PRO.')
     token = st.session_state.tokens['access_token']
+    actor_id = st.session_state.current_user['id']
     try:
         users = api.list_users(token)
     except APIError as e:
@@ -191,10 +192,13 @@ def render_admin_panel():
     rows = []
     for u in users:
         meta = u.get('app_metadata') or {}
-        rows.append({'Correo':u.get('email'), 'Rol':meta.get('dmaic_role','Sin permiso'), 'Estado':'Desactivado' if meta.get('dmaic_disabled') else 'Sin rol' if not meta.get('dmaic_role') else 'Habilitado'})
-    st.metric('Cuentas registradas',len(rows))
+        rows.append({'Nombre':(u.get('user_metadata') or {}).get('nombre') or 'Sin nombre', 'Correo':u.get('email'), 'Rol':meta.get('dmaic_role','Sin permiso'), 'Estado':'Desactivado' if meta.get('dmaic_disabled') else 'Sin rol' if not meta.get('dmaic_role') else 'Habilitado'})
+    c1,c2,c3=st.columns(3)
+    c1.metric('Cuentas registradas',len(rows))
+    c2.metric('Habilitadas',sum(r['Estado']=='Habilitado' for r in rows))
+    c3.metric('Desactivadas',sum(r['Estado']=='Desactivado' for r in rows))
     st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
-    t1,t2 = st.tabs(['Crear cuenta','Modificar / desactivar'])
+    t1,t2,t3 = st.tabs(['Crear cuenta','Editar cuenta','Eliminar cuenta'])
     with t1:
         with st.form('new_user_form',clear_on_submit=True):
             nombre=st.text_input('Nombre completo')
@@ -210,21 +214,51 @@ def render_admin_panel():
                         st.session_state.notice='Cuenta creada en Supabase. Ya puede ingresar desde otro dispositivo.'
                         st.rerun()
                     except (APIError,ValueError) as e: show_error(e)
+    options={u['id']:u for u in users}
+    def label(k):
+        u=options[k]
+        name=(u.get('user_metadata') or {}).get('nombre') or 'Sin nombre'
+        return f"{name} · {u.get('email') or k}" + (' (tu cuenta)' if k==actor_id else '')
     with t2:
-        options={u['id']:u for u in users if u['id'] != st.session_state.current_user['id']}
-        if not options: st.info('No hay otras cuentas para modificar.')
+        if not options: st.info('No hay cuentas para modificar.')
         else:
-            uid=st.selectbox('Cuenta',list(options),format_func=lambda k:options[k].get('email') or k)
+            uid=st.selectbox('Seleccionar cuenta',list(options),format_func=label,key='edit_uid')
             meta=options[uid].get('app_metadata') or {}
+            self_edit=uid==actor_id
             with st.form('edit_'+uid):
-                role=st.selectbox('Rol autorizado',ROLES,index=ROLES.index(meta['dmaic_role']) if meta.get('dmaic_role') in ROLES else 3)
-                disabled=st.checkbox('Desactivar acceso',value=bool(meta.get('dmaic_disabled')))
-                if st.form_submit_button('Guardar cambios'):
+                name=st.text_input('Nombre completo',value=(options[uid].get('user_metadata') or {}).get('nombre') or '',max_chars=100)
+                st.caption('El correo y la contraseña no cambian al editar el nombre.')
+                role=st.selectbox('Rol autorizado',ROLES,index=ROLES.index(meta['dmaic_role']) if meta.get('dmaic_role') in ROLES else 3,disabled=self_edit)
+                disabled=st.checkbox('Desactivar acceso',value=bool(meta.get('dmaic_disabled')),disabled=self_edit)
+                if self_edit: st.caption('Puedes editar tu nombre, pero no quitar tus propios permisos de administrador.')
+                if st.form_submit_button('Guardar cambios',type='primary'):
                     try:
-                        api.modify_user(token,uid,role,disabled)
-                        st.session_state.notice='Cuenta actualizada.'
+                        if self_edit: api.rename_self(token,name)
+                        else: api.modify_user(token,uid,role,disabled,name=name)
+                        st.session_state.notice='Nombre y datos de la cuenta actualizados en Supabase.'
                         st.rerun()
                     except APIError as e: show_error(e)
+                    except ValueError as e: st.error(str(e))
+    with t3:
+        other_ids=[k for k in options if k!=actor_id]
+        st.caption('Para bloquear el acceso temporalmente, utiliza Desactivar acceso en Editar cuenta.')
+        if not other_ids: st.info('No hay otras cuentas para eliminar.')
+        else:
+            uid=st.selectbox('Cuenta que deseas eliminar',other_ids,format_func=label,key='delete_uid')
+            email=options[uid].get('email') or ''
+            st.warning('Eliminar una cuenta es irreversible. La cuenta dejará de tener acceso. Esta operación no borra directamente sus informes DMAIC.')
+            with st.form('delete_'+uid,clear_on_submit=True):
+                expected=email or uid
+                confirm=st.text_input('Escribe el correo de la cuenta (o su ID si no tiene correo) para confirmar',placeholder=expected)
+                accept=st.checkbox('Confirmo que deseo eliminar permanentemente esta cuenta.')
+                if st.form_submit_button('Eliminar cuenta definitivamente'):
+                    if not accept or confirm.strip()!=expected: st.error('Confirma la cuenta correctamente antes de eliminarla.')
+                    else:
+                        try:
+                            api.delete_user(token,uid)
+                            st.session_state.notice='Cuenta eliminada de Supabase.'
+                            st.rerun()
+                        except (APIError,ValueError) as e: show_error(e)
 
 
 def render_history():
@@ -260,7 +294,7 @@ def render_stage_buttons():
     for i, col in enumerate(st.columns(5)):
         with col:
             st.button(
-                f'{STAGES[i][0]} · {STAGES[i]}',
+                f'{"DMAIC"[i]} · {STAGES[i]}',
                 key=f'nav{i}',
                 use_container_width=True,
                 type='primary' if st.session_state.stage == STAGES[i] else 'secondary',
