@@ -1,6 +1,23 @@
-# DMAIC PRO
+# DMAIC PRO V2
 
-Aplicación académica en Python para control estadístico de procesos con cinco etapas DMAIC y cinco gráficos interactivos.
+Aplicación académica en Python para control estadístico de procesos con cinco etapas DMAIC, cinco gráficos interactivos y acceso por roles.
+
+## Novedades de la versión 2
+
+- Pantalla de inicio de sesión.
+- Roles: Administrador, Supervisor, Técnico y Visitante.
+- Interfaz más visual con tarjetas, banner y diseño más atractivo.
+- Panel administrativo para crear usuarios **solo durante la sesión actual**.
+- Conserva los análisis, gráficos y flujo DMAIC del proyecto anterior.
+
+## Usuarios demo
+
+| Usuario | Contraseña | Rol |
+|---|---|---|
+| admin | admin123 | Administrador |
+| supervisor | super123 | Supervisor |
+| tecnico | tec123 | Técnico |
+| visitante | visit123 | Visitante |
 
 ## Ejecutar en Windows
 
@@ -13,15 +30,15 @@ python -m streamlit run app.py
 
 El navegador abrirá normalmente http://localhost:8501. Para detener el programa, presionar Ctrl+C en la terminal.
 
-## Publicar
+## Publicar o actualizar en Streamlit Cloud
 
-1. Crear un repositorio público en GitHub, por ejemplo `dmaic-pro`.
-2. Cargar `app.py`, `estadistica.py`, `requirements.txt` y `README.md` en la raíz del repositorio.
-3. Entrar a https://share.streamlit.io/ con GitHub y crear una aplicación desde ese repositorio. Seleccionar `app.py` como archivo principal y desplegar.
-4. Compartir el enlace público generado por la plataforma. No subir datos privados al repositorio.
+1. Subir `app.py`, `estadistica.py`, `requirements.txt` y `README.md` al repositorio de GitHub.
+2. Si la app ya está publicada en Streamlit Cloud, bastará con actualizar los archivos del repositorio y usar **Reboot app** o esperar a que la plataforma recargue automáticamente.
+3. Compartir el mismo enlace público generado por Streamlit.
 
-## Datos
+## Importante
 
-El caso de aceite usa los datos académicos simulados de los dos informes del usuario: frecuencias 42, 31, 24, 15 y 8; muestra de 2000 unidades; marcas de clase 982 a 1017 con frecuencias 2, 5, 12, 25, 30, 17, 7 y 2. Las 100 mediciones se reconstruyeron mediante marcas de clase con orden ficticio, por lo que la carta I solo es ilustrativa. Los pares X/Y y los restantes casos son ejemplos sintéticos adicionales. Los límites 990 a 1010 mL son hipotéticos, no especificaciones oficiales. No se atribuyen a Alicorp datos reales.
-
-Para datos propios: importar CSV o XLSX con encabezados; seleccionar la columna numérica, o editar las tablas y guardar. Las mediciones individuales deben estar en orden cronológico si se usa la carta de control. La tabla de defectos debe representar un defecto principal por unidad para calcular porcentaje defectuoso. Los datos se mantienen en la sesión, no de forma permanente.
+- Esta versión usa usuarios demo y usuarios creados en memoria. **No hay base de datos permanente**.
+- Si se cierra la sesión o se reinicia la app, los usuarios nuevos creados por el administrador se perderán.
+- Para un sistema real con persistencia, recuperación de contraseña y registros permanentes, conviene usar una base de datos externa como Supabase, Firebase o PostgreSQL.
+- Los datos del caso de aceite siguen siendo académicos y simulados, no datos reales de Alicorp.
