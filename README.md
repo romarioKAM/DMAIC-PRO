@@ -1,44 +1,30 @@
-# DMAIC PRO V2
+# DMAIC PRO V3 — Supabase
 
-Aplicación académica en Python para control estadístico de procesos con cinco etapas DMAIC, cinco gráficos interactivos y acceso por roles.
+## Actualizar el proyecto existente
 
-## Novedades de la versión 2
+1. Verificar en el editor SQL de Supabase que el administrador tenga `raw_app_meta_data->>'dmaic_role' = 'Administrador'`.
+2. En Streamlit Cloud, Configuración → Secretos, guardar la sección siguiente con los valores reales (no compartir las claves):
 
-- Pantalla de inicio de sesión.
-- Roles: Administrador, Supervisor, Técnico y Visitante.
-- Interfaz más visual con tarjetas, banner y diseño más atractivo.
-- Panel administrativo para crear usuarios **solo durante la sesión actual**.
-- Conserva los análisis, gráficos y flujo DMAIC del proyecto anterior.
-
-## Usuarios demo
-
-| Usuario | Contraseña | Rol |
-|---|---|---|
-| admin | admin123 | Administrador |
-| supervisor | super123 | Supervisor |
-| tecnico | tec123 | Técnico |
-| visitante | visit123 | Visitante |
-
-## Ejecutar en Windows
-
-Abrir esta carpeta en Visual Studio Code y ejecutar en una terminal:
-
-```powershell
-python -m pip install -r requirements.txt
-python -m streamlit run app.py
+```toml
+[supabase]
+url = "https://TU_PROYECTO.supabase.co"
+publishable_key = "sb_publishable_..."
+secret_key = "sb_secret_..."
 ```
 
-El navegador abrirá normalmente http://localhost:8501. Para detener el programa, presionar Ctrl+C en la terminal.
+3. Subir los seis archivos de esta carpeta a la raíz del repositorio GitHub existente, confirmar directamente en main. `app.py` sigue siendo el punto de entrada. Si es necesario, reiniciar la aplicación en Streamlit Cloud.
+4. Ingresar con el correo y contraseña de la cuenta creada en Supabase. Las cuentas demo de V2 ya no funcionan. No se migra la información temporal de V2.
+5. En la barra lateral, entrar a Usuarios. Crear una cuenta con correo previamente verificado por el administrador, nombre, contraseña inicial de al menos 10 caracteres y rol. Entregar las credenciales por un canal privado. Probar el acceso en otro dispositivo o ventana privada.
+6. En Supabase, Autenticación → Iniciar sesión/Proveedores, deshabilitar el registro público de nuevos usuarios si no lo necesitas. El panel administrativo crea las cuentas directamente; los usuarios sin rol autorizado no tienen acceso al software.
 
-## Publicar o actualizar en Streamlit Cloud
+## Historial opcional
 
-1. Subir `app.py`, `estadistica.py`, `requirements.txt` y `README.md` al repositorio de GitHub.
-2. Si la app ya está publicada en Streamlit Cloud, bastará con actualizar los archivos del repositorio y usar **Reboot app** o esperar a que la plataforma recargue automáticamente.
-3. Compartir el mismo enlace público generado por Streamlit.
+En Supabase, Editor SQL → Nueva consulta: copiar y ejecutar el contenido de `historial.sql`. Después, en DMAIC PRO → Controlar, pulsar Guardar informe en la nube. En Historial se ven los últimos 100 informes autorizados. Administradores pueden consultar todos; otros roles solo los propios. No se guardan las tablas de mediciones originales ni se sincroniza la edición en directo. Se guardan informes de texto con el resumen, fecha de base de datos y UID del autor. No usar datos privados innecesarios.
 
-## Importante
+## Seguridad y límites
 
-- Esta versión usa usuarios demo y usuarios creados en memoria. **No hay base de datos permanente**.
-- Si se cierra la sesión o se reinicia la app, los usuarios nuevos creados por el administrador se perderán.
-- Para un sistema real con persistencia, recuperación de contraseña y registros permanentes, conviene usar una base de datos externa como Supabase, Firebase o PostgreSQL.
-- Los datos del caso de aceite siguen siendo académicos y simulados, no datos reales de Alicorp.
+- Supabase Auth almacena y verifica contraseñas. El rol está en `app_metadata`; no se acepta un rol seleccionado durante el inicio de sesión. Las operaciones administrativas verifican nuevamente el rol antes de usar la clave privilegiada. El administrador no puede desactivar o cambiar su propia cuenta desde el panel.
+- Las claves nuevas de Supabase viajan solo en el encabezado apikey del servidor; los tokens de usuario se mantienen separados por sesión. No subir secretos a GitHub. No hay caché global de autenticación.
+- Los usuarios son permanentes; se requiere volver a iniciar sesión al abrir una sesión de navegador nueva. No se implementa recuperación de contraseña en la app, eliminación de cuentas, ni auditoría de cada operación. Usar el panel de Supabase para recuperación y administración avanzada.
+- Para correr localmente, instalar requirements.txt y configurar `.streamlit/secrets.toml` fuera del repositorio público. Ejecutar `python -m streamlit run app.py`.
+- Datos académicos simulados: el caso de aceite se reconstruye de las marcas de clase; el orden y los pares X/Y son ficticios. No son datos reales de Alicorp. Los límites de especificación son hipotéticos.

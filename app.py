@@ -1,5 +1,6 @@
 import base64
-import hashlib
+from html import escape
+from conexion import Supabase, APIError, ROLES
 from io import StringIO
 
 import numpy as np
@@ -24,14 +25,6 @@ ROLE_PERMISSIONS = {
     'Técnico': {'ver', 'editar', 'controlar'},
     'Visitante': {'ver'},
 }
-DEFAULT_USERS = [
-    {'usuario': 'admin', 'nombre': 'Administrador General', 'rol': 'Administrador', 'password': 'admin123'},
-    {'usuario': 'supervisor', 'nombre': 'Supervisor de Calidad', 'rol': 'Supervisor', 'password': 'super123'},
-    {'usuario': 'tecnico', 'nombre': 'Técnico de Planta', 'rol': 'Técnico', 'password': 'tec123'},
-    {'usuario': 'visitante', 'nombre': 'Usuario Invitado', 'rol': 'Visitante', 'password': 'visit123'},
-]
-
-
 def make_banner_svg(title='DMAIC PRO', subtitle='Control estadístico con acceso por roles'):
     svg = f"""
     <svg xmlns='http://www.w3.org/2000/svg' width='1200' height='280' viewBox='0 0 1200 280'>
@@ -62,24 +55,6 @@ def make_banner_svg(title='DMAIC PRO', subtitle='Control estadístico con acceso
     </svg>
     """
     return base64.b64encode(svg.encode('utf-8')).decode('utf-8')
-
-
-def hash_password(password: str) -> str:
-    return hashlib.sha256(password.encode('utf-8')).hexdigest()
-
-
-def prepare_users(default_users):
-    users = []
-    for u in default_users:
-        users.append(
-            {
-                'usuario': u['usuario'],
-                'nombre': u['nombre'],
-                'rol': u['rol'],
-                'password_hash': hash_password(u['password']),
-            }
-        )
-    return users
 
 
 def demo(case):
@@ -122,8 +97,6 @@ def reset_case(case):
 
 
 def ensure_state():
-    if 'users' not in st.session_state:
-        st.session_state.users = prepare_users(DEFAULT_USERS)
     if 'authenticated' not in st.session_state:
         st.session_state.authenticated = False
     if 'current_user' not in st.session_state:
@@ -150,7 +123,7 @@ def ensure_state():
 
 def user_role():
     u = st.session_state.current_user
-    return u['rol'] if u else 'Visitante'
+    return u['rol'] if u else None
 
 
 def can(permission: str) -> bool:
@@ -240,34 +213,56 @@ def login_view():
         ]:
             with col:
                 st.markdown(f"<div class='mini-card'><h4>{title}</h4><div class='muted'>{desc}</div></div>", unsafe_allow_html=True)
-        st.markdown("<div class='warn-note'><strong>Nota:</strong> esta versión usa usuarios demo y cambios guardados solo en la sesión. Para persistencia real en línea conviene usar una base de datos externa como Supabase o Firebase.</div>", unsafe_allow_html=True)
+        st.info('Acceso mediante cuentas autorizadas de Supabase. Solicita tu cuenta al administrador.')
     with c2:
-        st.markdown("<div class='login-card'><h4>🔐 Iniciar sesión</h4><div class='muted'>Ingresa con uno de los usuarios de prueba.</div></div>", unsafe_allow_html=True)
-        with st.form('login_form', clear_on_submit=False):
-            usuario = st.text_input('Usuario')
+        st.subheader('🔐 Iniciar sesión')
+        with st.form('login_form', clear_on_submit=True):
+            correo = st.text_input('Correo electrónico')
             password = st.text_input('Contraseña', type='password')
             submitted = st.form_submit_button('Ingresar', use_container_width=True, type='primary')
             if submitted:
-                user = next((u for u in st.session_state.users if u['usuario'] == usuario.strip()), None)
-                if user and user['password_hash'] == hash_password(password):
-                    st.session_state.authenticated = True
-                    st.session_state.current_user = {'usuario': user['usuario'], 'nombre': user['nombre'], 'rol': user['rol']}
-                    st.success(f"Bienvenido, {user['nombre']}.")
+                try:
+                    session = api.login(correo.strip(), password)
+                    u = api.active_user(session['access_token'])
+                    # No se conservan datos de otra cuenta ni contraseñas.
+                    st.session_state.clear()
+                    st.session_state.tokens = {'access_token':session['access_token'], 'refresh_token':session['refresh_token']}
+                    set_user(u)
                     st.rerun()
-                else:
-                    st.error('Usuario o contraseña incorrectos.')
-        with st.expander('Ver usuarios de prueba'):
-            st.table(pd.DataFrame([
-                {'Usuario': 'admin', 'Contraseña': 'admin123', 'Rol': 'Administrador'},
-                {'Usuario': 'supervisor', 'Contraseña': 'super123', 'Rol': 'Supervisor'},
-                {'Usuario': 'tecnico', 'Contraseña': 'tec123', 'Rol': 'Técnico'},
-                {'Usuario': 'visitante', 'Contraseña': 'visit123', 'Rol': 'Visitante'},
-            ]))
+                except APIError as e:
+                    st.error('Cuenta, contraseña o permiso incorrecto.' if e.status in (400,401,403,422) else 'No se pudo conectar con Supabase. Código: '+str(e.status))
+
+
+def set_user(u):
+    st.session_state.authenticated = True
+    st.session_state.current_user = {'id':u['id'], 'usuario':u.get('email',''), 'nombre':(u.get('user_metadata') or {}).get('nombre') or u.get('email',''), 'rol':u['app_metadata']['dmaic_role']}
 
 
 def logout():
-    st.session_state.authenticated = False
-    st.session_state.current_user = None
+    tokens = st.session_state.get('tokens',{})
+    try:
+        if tokens.get('access_token'): api.logout(tokens['access_token'])
+    except APIError: pass
+    st.session_state.clear()
+
+
+def verify_session():
+    tokens = st.session_state.get('tokens')
+    if not tokens:
+        st.session_state.authenticated = False
+        return
+    try:
+        try:
+            u = api.active_user(tokens['access_token'])
+        except APIError as e:
+            if e.status != 401: raise
+            new = api.refresh(tokens['refresh_token'])
+            st.session_state.tokens = {'access_token':new['access_token'],'refresh_token':new['refresh_token']}
+            u = api.active_user(new['access_token'])
+        set_user(u)
+    except APIError:
+        logout()
+        st.warning('Sesión vencida, cuenta sin permiso o conexión no disponible. Vuelve a iniciar sesión.')
 
 
 def render_topbar():
@@ -278,45 +273,85 @@ def render_topbar():
     st.sidebar.markdown(f"<span class='role-badge'>{u['rol']}</span>", unsafe_allow_html=True)
     st.sidebar.button('Cerrar sesión', use_container_width=True, on_click=logout)
     st.sidebar.divider()
-    st.sidebar.radio('Etapas del proyecto', STAGES, key='stage')
+    st.sidebar.radio('Etapas del proyecto', STAGES + (['Usuarios'] if can('admin') else []) + ['Historial'], key='stage')
     st.sidebar.divider()
     st.sidebar.info('Proyecto académico. Los datos simulados no representan indicadores reales de Alicorp.')
 
     show_banner('DMAIC PRO', 'Software estadístico con visualización interactiva y acceso por roles')
     h1, h2, h3 = st.columns([1.2, 1.1, 0.9])
     with h1:
-        st.markdown(f"<div class='info-card'><h4>👤 Sesión activa</h4><div class='muted'>{u['nombre']} · {u['rol']}</div></div>", unsafe_allow_html=True)
+        st.markdown(f"<div class='info-card'><h4>👤 Sesión activa</h4><div class='muted'>{escape(str(u['nombre']))} · {u['rol']}</div></div>", unsafe_allow_html=True)
     with h2:
         st.markdown(f"<div class='info-card'><h4>🏭 Caso actual</h4><div class='muted'>{st.session_state.case}</div></div>", unsafe_allow_html=True)
     with h3:
         st.markdown(f"<div class='info-card'><h4>🧭 Etapa</h4><div class='muted'>{st.session_state.stage}</div></div>", unsafe_allow_html=True)
 
 
+def show_error(e):
+    st.error('Operación no completada. Verifica permisos, datos y conexión. Código: '+str(getattr(e,'status','datos inválidos')))
+
+
 def render_admin_panel():
-    if not can('admin'):
-        return
-    st.subheader('🔐 Panel administrativo')
-    st.caption('Los usuarios agregados aquí se guardan solo durante la sesión actual.')
-    tab1, tab2 = st.tabs(['Usuarios registrados', 'Agregar usuario'])
-    with tab1:
-        users_df = pd.DataFrame([{ 'usuario': u['usuario'], 'nombre': u['nombre'], 'rol': u['rol']} for u in st.session_state.users])
-        st.dataframe(users_df, use_container_width=True, hide_index=True)
-    with tab2:
-        with st.form('new_user_form'):
-            nombre = st.text_input('Nombre del usuario')
-            usuario = st.text_input('Usuario nuevo')
-            clave = st.text_input('Contraseña temporal', type='password')
-            rol = st.selectbox('Rol', ['Administrador', 'Supervisor', 'Técnico', 'Visitante'])
-            save_user = st.form_submit_button('Crear usuario')
-            if save_user:
-                if not nombre or not usuario or not clave:
-                    st.error('Completa todos los campos.')
-                elif any(u['usuario'] == usuario for u in st.session_state.users):
-                    st.error('Ese nombre de usuario ya existe.')
+    if not can('admin'): return
+    st.header('🔐 Administración de usuarios')
+    st.caption('Los usuarios se guardan en Supabase y pueden ingresar desde cualquier dispositivo.')
+    token = st.session_state.tokens['access_token']
+    try:
+        users = api.list_users(token)
+    except APIError as e:
+        show_error(e); return
+    rows = []
+    for u in users:
+        meta = u.get('app_metadata') or {}
+        rows.append({'Correo':u.get('email'), 'Rol':meta.get('dmaic_role','Sin permiso'), 'Estado':'Desactivado' if meta.get('dmaic_disabled') else 'Sin rol' if not meta.get('dmaic_role') else 'Habilitado'})
+    st.metric('Cuentas registradas',len(rows))
+    st.dataframe(pd.DataFrame(rows),use_container_width=True,hide_index=True)
+    t1,t2 = st.tabs(['Crear cuenta','Modificar / desactivar'])
+    with t1:
+        with st.form('new_user_form',clear_on_submit=True):
+            nombre=st.text_input('Nombre completo')
+            correo=st.text_input('Correo electrónico del usuario')
+            clave=st.text_input('Contraseña inicial (mínimo 10 caracteres)',type='password')
+            rol=st.selectbox('Rol',ROLES,index=2)
+            confirmed=st.checkbox('He comprobado que el correo pertenece al usuario y le entregaré sus credenciales por un canal privado.')
+            if st.form_submit_button('Crear usuario',type='primary'):
+                if not confirmed: st.error('Confirma primero el correo.')
                 else:
-                    st.session_state.users.append({'usuario': usuario, 'nombre': nombre, 'rol': rol, 'password_hash': hash_password(clave)})
-                    st.success('Usuario agregado en la sesión.')
-                    st.rerun()
+                    try:
+                        api.create_user(token,correo,nombre,clave,rol)
+                        st.session_state.notice='Cuenta creada en Supabase. Ya puede ingresar desde otro dispositivo.'
+                        st.rerun()
+                    except (APIError,ValueError) as e: show_error(e)
+    with t2:
+        options={u['id']:u for u in users if u['id'] != st.session_state.current_user['id']}
+        if not options: st.info('No hay otras cuentas para modificar.')
+        else:
+            uid=st.selectbox('Cuenta',list(options),format_func=lambda k:options[k].get('email') or k)
+            meta=options[uid].get('app_metadata') or {}
+            with st.form('edit_'+uid):
+                role=st.selectbox('Rol autorizado',ROLES,index=ROLES.index(meta['dmaic_role']) if meta.get('dmaic_role') in ROLES else 3)
+                disabled=st.checkbox('Desactivar acceso',value=bool(meta.get('dmaic_disabled')))
+                if st.form_submit_button('Guardar cambios'):
+                    try:
+                        api.modify_user(token,uid,role,disabled)
+                        st.session_state.notice='Cuenta actualizada.'
+                        st.rerun()
+                    except APIError as e: show_error(e)
+
+
+def render_history():
+    st.header('📚 Historial de informes')
+    st.caption('Últimos 100 informes guardados. El administrador ve todos; los demás, únicamente los propios.')
+    try:
+        rows=api.reports(st.session_state.tokens['access_token'])
+        if not rows: st.info('Todavía no hay informes guardados.'); return
+        st.dataframe(pd.DataFrame(rows)[['creado','proceso','usuario_id']],hide_index=True,use_container_width=True)
+        index=st.selectbox('Consultar informe',range(len(rows)),format_func=lambda i:rows[i]['creado']+' · '+rows[i]['proceso'])
+        st.text(rows[index]['informe'])
+        if can('mejorar'): st.download_button('Descargar informe guardado',rows[index]['informe'],'informe_DMAIC.txt')
+    except APIError as e:
+        st.info('Si aún no configuraste el historial, ejecuta historial.sql en Supabase. Los usuarios funcionan independientemente.')
+        show_error(e)
 
 
 def render_stage_buttons():
@@ -344,9 +379,16 @@ def app_body():
     ls = st.session_state.ls
     valid = len(x) >= 2 and li < ls
 
+    if stage == 'Usuarios' and not can('admin'):
+        st.session_state.stage='Definir'
+        st.rerun()
     render_topbar()
+    if st.session_state.get('notice'): st.success(st.session_state.pop('notice'))
+    if stage == 'Usuarios':
+        render_admin_panel(); return
+    if stage == 'Historial':
+        render_history(); return
     render_stage_buttons()
-    render_admin_panel()
 
     if stage == 'Definir':
         st.header('01 / Definir el proyecto')
@@ -518,7 +560,7 @@ def app_body():
                     fig, l, u, bad = control(x)
                     st.plotly_chart(fig, use_container_width=True, key=f'g{i}')
                     st.caption(f'LCI: {l:.2f} · LCS: {u:.2f} · Puntos fuera: {bad}. El orden debe ser cronológico; el ejemplo tiene orden ficticio.')
-        st.download_button('Descargar mediciones CSV', st.session_state.med.to_csv(index=False), 'mediciones.csv', 'text/csv')
+        if can('mejorar'): st.download_button('Descargar mediciones CSV', st.session_state.med.to_csv(index=False), 'mediciones.csv', 'text/csv')
         if can('mejorar'):
             st.button('Continuar a Mejorar →', type='primary', on_click=navigate, args=('Mejorar',))
 
@@ -591,17 +633,33 @@ def app_body():
                 f'Desviación poblacional: {s["sigma"]:.4f}',
                 f'Conformidad observada: {s["porcentaje"]:.2f}%',
             ]
-        st.download_button('Descargar informe de resultados', '\n'.join(lines), 'informe_DMAIC.txt', 'text/plain')
+        if can('editar') and valid:
+            if st.button('Guardar informe en la nube',type='primary'):
+                try:
+                    api.save_report(st.session_state.tokens['access_token'],case,'\n'.join(lines))
+                    st.success('Informe guardado en Supabase.')
+                except APIError as e: show_error(e)
+        if can('mejorar'): st.download_button('Descargar informe de resultados', '\n'.join(lines), 'informe_DMAIC.txt', 'text/plain')
         st.button('Volver a Definir', on_click=navigate, args=('Definir',))
 
     st.divider()
-    st.caption('DMAIC PRO · Proyecto académico · Los datos y usuarios agregados se conservan solo durante la sesión actual.')
+    st.caption('DMAIC PRO · Proyecto académico · Cuentas e informes guardados en Supabase. Las mediciones de trabajo se conservan en la sesión hasta guardar el informe.')
 
 
-ensure_state()
+# No se usa caché global para sesiones ni credenciales de usuarios.
+try:
+    api = Supabase(st.secrets['supabase'])
+except Exception:
+    st.error('Configura la sección [supabase] en los Secretos de Streamlit. No incluyas las claves en GitHub.')
+    st.stop()
+
 inject_css()
-
+verify_session()
+ensure_state()
 if not st.session_state.authenticated:
     login_view()
 else:
+    # Evita que Streamlit elimine valores al cambiar entre páginas.
+    for key in ['problem','goal','li','ls','target','unit','total','selected','actions','follow','owner']:
+        st.session_state[key] = st.session_state[key]
     app_body()
