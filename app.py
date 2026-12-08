@@ -2,7 +2,7 @@ import base64
 from html import escape
 from conexion import Supabase, APIError, ROLES
 from io import StringIO
-from informe_pdf import snapshot, crear_pdf
+from informe_pdf import snapshot, crear_pdf, fecha_peru
 
 import numpy as np
 import pandas as pd
@@ -346,8 +346,11 @@ def render_history():
     try:
         rows=api.reports(st.session_state.tokens['access_token'])
         if not rows: st.info('Todavía no hay informes guardados.'); return
-        st.dataframe(pd.DataFrame(rows)[['creado','proceso','usuario_id']],hide_index=True,use_container_width=True)
-        index=st.selectbox('Consultar informe',range(len(rows)),format_func=lambda i:rows[i]['creado']+' · '+rows[i]['proceso'])
+        historial = pd.DataFrame(rows)[['creado','proceso','usuario_id']].copy()
+        historial['creado'] = historial['creado'].map(fecha_peru)
+        historial = historial.rename(columns={'creado':'Fecha y hora (Perú)','proceso':'Proceso','usuario_id':'Usuario ID'})
+        st.dataframe(historial,hide_index=True,use_container_width=True)
+        index=st.selectbox('Consultar informe',range(len(rows)),format_func=lambda i:fecha_peru(rows[i]['creado'])+' · '+rows[i]['proceso'])
         st.text(rows[index]['informe'])
         if can('mejorar'):
             row=rows[index]

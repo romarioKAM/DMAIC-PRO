@@ -1,6 +1,7 @@
 """PDF de un análisis DMAIC; no utiliza navegador ni claves de Supabase."""
 from io import BytesIO
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from xml.sax.saxutils import escape
 import json
 import numpy as np
@@ -18,6 +19,29 @@ from estadistica import resumen, numeric
 GRAPHS = ['Pareto','Histograma','Campana de Gauss','Carta de control I','Dispersión']
 BLUE='#167c9c'; RED='#b6384d'; GREEN='#13806f'; ORANGE='#b86420'
 
+
+
+try:
+    HORA_PERU = ZoneInfo('America/Lima')
+except ZoneInfoNotFoundError:
+    # Windows sin base IANA: Perú usa UTC-5 para las fechas actuales.
+    HORA_PERU = timezone(timedelta(hours=-5))
+
+
+def fecha_peru(fecha=None):
+    """Convierte una fecha de Supabase (UTC/ISO 8601) a hora peruana."""
+    try:
+        if fecha is None:
+            instante = datetime.now(timezone.utc)
+        elif isinstance(fecha, datetime):
+            instante = fecha
+        else:
+            instante = datetime.fromisoformat(str(fecha).replace('Z', '+00:00'))
+        if instante.tzinfo is None:
+            instante = instante.replace(tzinfo=timezone.utc)
+        return instante.astimezone(HORA_PERU).strftime('%d/%m/%Y %H:%M:%S')
+    except (ValueError, TypeError, OverflowError):
+        return 'Fecha no disponible'
 
 def snapshot(x, defects, pairs, li, ls, unit, selected, total):
     d=defects[['Defecto','Frecuencia']].copy()
@@ -79,7 +103,7 @@ def crear_pdf(texto, data=None, fecha=None):
     styles.add(ParagraphStyle(name='ReportNote',fontName='Helvetica',fontSize=9,leading=12,textColor=colors.HexColor('#465966'),spaceAfter=8))
     doc=SimpleDocTemplate(out,pagesize=A4,leftMargin=42,rightMargin=42,topMargin=55,bottomMargin=48,title='Informe estadístico DMAIC PRO')
     def para(t,style='ReportBody'): return Paragraph(escape(str(t)),styles[style])
-    story=[para('Informe estadístico DMAIC','ReportTitle'),para('Control de calidad | Universidad Nacional de Juliaca','ReportNote'),para('Fecha del informe (UTC): '+str(fecha or datetime.now(timezone.utc).isoformat(timespec='seconds')),'ReportNote'),Spacer(1,6)]
+    story=[para('Informe estadístico DMAIC','ReportTitle'),para('Control de calidad | Universidad Nacional de Juliaca','ReportNote'),para('Fecha del informe (hora de Perú, UTC-5): '+fecha_peru(fecha),'ReportNote'),Spacer(1,6)]
     for line in str(texto).splitlines():
         if not line.strip() or line.strip()=='INFORME DMAIC PRO': continue
         a,sep,b=line.partition(':')
