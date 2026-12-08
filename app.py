@@ -2,7 +2,7 @@ from html import escape
 from conexion import Supabase, APIError, ROLES
 from io import StringIO
 from informe_pdf import snapshot, crear_pdf, fecha_peru
-from visual import inject_css, show_banner, stage_panel
+from visual import inject_css, show_banner, stage_panel, sidebar_branding
 
 import numpy as np
 import pandas as pd
@@ -110,34 +110,13 @@ def fmt(v):
 
 
 def login_view():
-    show_banner('DMAIC PRO', 'Plataforma estadística DMAIC con acceso por roles')
-    c1, c2 = st.columns([1.2, 0.95], gap='large')
+    show_banner('DMAIC PRO', 'Control estadístico y mejora continua', st.session_state.get('case',''), welcome=True)
+    c1, c2 = st.columns([1.1, 1], gap='large')
     with c1:
-        st.markdown("""
-        <div class='hero-card'>
-            <h2>Bienvenido al sistema</h2>
-            <p class='muted'>Analiza datos, genera gráficos y organiza tu proyecto DMAIC con una interfaz diseñada para el control de calidad industrial.</p>
-            <div>
-                <span class='tag'>📊 Pareto</span>
-                <span class='tag'>📈 Histograma</span>
-                <span class='tag'>🧮 Campana de Gauss</span>
-                <span class='tag'>🛠 Carta de control</span>
-                <span class='tag'>🔐 Roles de usuario</span>
-            </div>
-        </div>
-        """, unsafe_allow_html=True)
-        col_a, col_b, col_c, col_d = st.columns(4)
-        for col, title, desc in [
-            (col_a, 'Administrador', 'Configura usuarios, permisos y el sistema.'),
-            (col_b, 'Supervisor', 'Gestiona el análisis y las acciones de mejora.'),
-            (col_c, 'Técnico', 'Carga datos y ejecuta análisis operativos.'),
-            (col_d, 'Visitante', 'Consulta resultados y gráficos.'),
-        ]:
-            with col:
-                st.markdown(f"<div class='mini-card'><h4>{title}</h4><div class='muted'>{desc}</div></div>", unsafe_allow_html=True)
-        st.info('Acceso mediante cuentas autorizadas de Supabase. Solicita tu cuenta al administrador.')
+        st.markdown("""<div class="welcome-copy"><h2>Bienvenido</h2><p>Transforma las mediciones de tu proceso en decisiones de calidad.</p><div class="welcome-features"><span>01 / Define y mide</span><span>02 / Analiza y mejora</span><span>03 / Controla y documenta</span></div></div>""", unsafe_allow_html=True)
+        st.caption('Proyecto académico · Caso de envasado simulado. No representa resultados reales de Alicorp.')
     with c2:
-        st.subheader('🔐 Iniciar sesión')
+        st.markdown("<div class='login-card'><h4>🔐 Iniciar sesión</h4><div class='muted'>Ingresa con tu cuenta autorizada en Supabase.</div></div>", unsafe_allow_html=True)
         with st.form('login_form', clear_on_submit=True):
             correo = st.text_input('Correo electrónico')
             password = st.text_input('Contraseña', type='password')
@@ -146,13 +125,13 @@ def login_view():
                 try:
                     session = api.login(correo.strip(), password)
                     u = api.active_user(session['access_token'])
-                    # No se conservan datos de otra cuenta ni contraseñas.
                     st.session_state.clear()
                     st.session_state.tokens = {'access_token':session['access_token'], 'refresh_token':session['refresh_token']}
                     set_user(u)
                     st.rerun()
                 except APIError as e:
                     st.error('Cuenta, contraseña o permiso incorrecto.' if e.status in (400,401,403,422) else 'No se pudo conectar con Supabase. Código: '+str(e.status))
+        st.caption('Solicita tu cuenta al administrador si todavía no tienes acceso.')
 
 
 def set_user(u):
@@ -189,24 +168,11 @@ def verify_session():
 
 def render_topbar():
     u = st.session_state.current_user
-    st.sidebar.title('DMAIC PRO')
-    st.sidebar.caption('Control estadístico · Ingeniería Mecatrónica')
-    st.sidebar.markdown(f"**Usuario:** {u['nombre']}")
-    st.sidebar.markdown(f"<span class='role-badge'>{u['rol']}</span>", unsafe_allow_html=True)
-    st.sidebar.button('Cerrar sesión', use_container_width=True, on_click=logout)
-    st.sidebar.divider()
+    sidebar_branding(show_case=False)
+    st.sidebar.markdown(f"<div class='sidebar-user'><div class='sidebar-name'>{escape(str(u['nombre']))}</div><span class='role-badge'>{escape(str(u['rol']))}</span></div>", unsafe_allow_html=True)
     st.sidebar.radio('Etapas del proyecto', STAGES + (['Usuarios'] if can('admin') else []) + ['Historial'], key='stage')
-    st.sidebar.divider()
-    st.sidebar.info('Proyecto académico. Los datos simulados no representan indicadores reales de Alicorp.')
-
-    show_banner('DMAIC PRO', 'Software estadístico con visualización interactiva y acceso por roles')
-    h1, h2, h3 = st.columns([1.2, 1.1, 0.9])
-    with h1:
-        st.markdown(f"<div class='info-card'><h4>👤 Sesión activa</h4><div class='muted'>{escape(str(u['nombre']))} · {u['rol']}</div></div>", unsafe_allow_html=True)
-    with h2:
-        st.markdown(f"<div class='info-card'><h4>🏭 Caso actual</h4><div class='muted'>{st.session_state.case}</div></div>", unsafe_allow_html=True)
-    with h3:
-        st.markdown(f"<div class='info-card'><h4>🧭 Etapa</h4><div class='muted'>{st.session_state.stage}</div></div>", unsafe_allow_html=True)
+    st.sidebar.button('Cerrar sesión', use_container_width=True, on_click=logout)
+    show_banner('DMAIC PRO', 'Control estadístico y mejora continua', st.session_state.get('case',''))
 
 
 def show_error(e):
@@ -329,7 +295,6 @@ def app_body():
 
     if stage == 'Definir':
         st.header('01 / Definir el proyecto')
-        st.write('Selecciona el proceso, el problema y el objetivo del proyecto.')
         choice = st.selectbox('Proceso industrial', list(CASES), index=list(CASES).index(case), disabled=not can('editar'))
         if choice != case and can('editar'):
             st.warning('Cambiar de caso sustituye los datos actuales por un ejemplo simulado.')
@@ -342,7 +307,6 @@ def app_body():
     elif stage == 'Medir':
         st.header('02 / Medir el proceso')
         editable = can('editar')
-        st.write('Carga un ejemplo, edita las tablas o importa tus propios datos.')
         if editable:
             st.button('Restablecer datos de ejemplo', on_click=reset_case, args=(case,))
         st.caption(st.session_state.source_note)
@@ -578,7 +542,7 @@ def app_body():
         st.button('Volver a Definir', on_click=navigate, args=('Definir',))
 
     st.divider()
-    st.caption('DMAIC PRO · Proyecto académico · Cuentas e informes guardados en Supabase. Las mediciones de trabajo se conservan en la sesión hasta guardar el informe.')
+    st.caption('DMAIC PRO · Proyecto académico. Los ejemplos simulados no representan indicadores reales de Alicorp. Las mediciones de trabajo se conservan en la sesión hasta guardar el informe.')
 
 
 # No se usa caché global para sesiones ni credenciales de usuarios.

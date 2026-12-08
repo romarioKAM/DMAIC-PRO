@@ -1,0 +1,2 @@
+DMAIC PRO V3.5
+Sube a la raíz de GitHub app.py, visual.py e informe_pdf.py. No subas el ZIP ni esta guía. Los logos están incorporados en visual.py. Conserva conexion.py, estadistica.py y requirements.txt de V3.1 o posterior. No modifiques Supabase ni Secrets. Menú compacto anclado por Streamlit; en pantallas pequeñas se permite desplazamiento si es necesario para acceder a todas las opciones. Las animaciones son decorativas y respetan movimiento reducido. Cuatro gráficos para análisis nuevos; PDF histórico compatible.
